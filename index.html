@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muskan: Career and Learning Navigator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <input type="radio" name="tab" id="t1" checked>
+  <input type="radio" name="tab" id="t2">
+  <input type="radio" name="tab" id="t3">
+  <input type="radio" name="tab" id="t4">
+
+  <nav>
+    <div class="brand">Muskan<small>Career and learning navigator for students</small></div>
+    <label for="t1">Resume analyzer</label>
+    <label for="t2">Career recommender</label>
+    <label for="t3">Learning path</label>
+    <label for="t4">Interview practice</label>
+  </nav>
+
+  <main>
+    <!-- 1. RESUME ANALYZER -->
+    <section class="panel" id="p1">
+      <h1>Check your resume against a role</h1>
+      <p class="lead">Paste your resume text and pick a target role. Disha shows which required skills you already list and which are missing.</p>
+      <div class="card">
+        <label class="f" for="r-role">Target role</label>
+        <select id="r-role"></select>
+        <label class="f" for="r-text">Resume text</label>
+        <textarea id="r-text" placeholder="Paste your resume here..."></textarea>
+        <button onclick="analyzeResume()">Analyze resume</button>
+        <div class="result" id="r-out"></div>
+      </div>
+    </section>
+
+    <!-- 2. CAREER RECOMMENDER -->
+    <section class="panel" id="p2">
+      <h1>Find careers that fit your skills</h1>
+      <p class="lead">Tick the skills you have. Disha ranks roles by how many of their required skills you already cover.</p>
+      <div class="card">
+        <div class="skills" id="c-skills"></div>
+        <button onclick="recommend()">Recommend careers</button>
+        <div class="result" id="c-out"></div>
+      </div>
+    </section>
+
+    <!-- 3. LEARNING PATH -->
+    <section class="panel" id="p3">
+      <h1>Build a week-by-week learning path</h1>
+      <p class="lead">Choose a role and how many weeks you have. Skills you ticked in the recommender are treated as already known.</p>
+      <div class="card">
+        <label class="f" for="l-role">Target role</label>
+        <select id="l-role"></select>
+        <label class="f" for="l-weeks">Weeks available</label>
+        <input type="number" id="l-weeks" value="6" min="1" max="24">
+        <button onclick="buildPath()">Generate path</button>
+        <div class="result" id="l-out"></div>
+      </div>
+    </section>
+
+    <!-- 4. INTERVIEW PRACTICE -->
+    <section class="panel" id="p4">
+      <h1>Practice an interview question</h1>
+      <p class="lead">Answer in your own words. Disha checks your answer for the key ideas an interviewer expects.</p>
+      <div class="card">
+        <label class="f" for="i-role">Role</label>
+        <select id="i-role" onchange="newQuestion()"></select>
+        <p class="q" id="i-q"></p>
+        <textarea id="i-ans" placeholder="Type your answer..."></textarea>
+        <button onclick="checkAnswer()">Check my answer</button>
+        <button onclick="newQuestion(true)" style="background:var(--ink)">Next question</button>
+        <div class="result" id="i-out"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* Knowledge base: required skills and interview questions per role */
+const ROLES = {
+  "Web Developer": {
+    skills: ["html","css","javascript","git","react","responsive design","apis"],
+    qs: [
+      {q:"What is the difference between flexbox and grid?", k:["one-dimensional","two-dimensional","row","column","layout"]},
+      {q:"How do you make a website responsive?", k:["media query","mobile","flexible","viewport","relative units"]}
+    ]},
+  "Data Analyst": {
+    skills: ["excel","sql","python","tableau","statistics","data cleaning","visualization"],
+    qs: [
+      {q:"How do you handle missing values in a dataset?", k:["remove","impute","mean","median","context"]},
+      {q:"When would you use a bar chart instead of a line chart?", k:["categories","compare","time","trend","discrete"]}
+    ]},
+  "ML Engineer": {
+    skills: ["python","machine learning","statistics","numpy","pandas","tensorflow","git"],
+    qs: [
+      {q:"What is overfitting and how do you prevent it?", k:["training","generalize","regularization","validation","more data"]},
+      {q:"Explain the train, validation and test split.", k:["train","validation","tune","test","unseen"]}
+    ]},
+  "Cybersecurity Analyst": {
+    skills: ["networking","linux","security","python","cryptography","incident response"],
+    qs: [
+      {q:"What is the difference between symmetric and asymmetric encryption?", k:["same key","public","private","fast","key exchange"]},
+      {q:"What steps do you take when you detect a breach?", k:["contain","investigate","eradicate","recover","document"]}
+    ]},
+  "Software Engineer": {
+    skills: ["data structures","algorithms","java","git","oop","databases","system design"],
+    qs: [
+      {q:"What are the four pillars of OOP?", k:["encapsulation","abstraction","inheritance","polymorphism"]},
+      {q:"Why would you use an index in a database?", k:["faster","search","lookup","write","trade-off"]}
+    ]}
+};
+const LEARN = { /* quick resource hint per skill */
+  default:"Read the official docs, then build one small project using it."
+};
+const ALL_SKILLS = [...new Set(Object.values(ROLES).flatMap(r => r.skills))].sort();
+const roleNames = Object.keys(ROLES);
+const $ = id => document.getElementById(id);
+const chips = (arr, cls="") => arr.map(s => `<span class="${cls}">${s}</span>`).join("");
+
+/* Fill dropdowns and skill checkboxes */
+["r-role","l-role","i-role"].forEach(id =>
+  $(id).innerHTML = roleNames.map(r => `<option>${r}</option>`).join(""));
+$("c-skills").innerHTML = ALL_SKILLS.map(s =>
+  `<label><input type="checkbox" value="${s}"><span>${s}</span></label>`).join("");
+const owned = () => [...document.querySelectorAll("#c-skills input:checked")].map(i => i.value);
+
+/* 1. Resume analyzer */
+function analyzeResume(){
+  const text = $("r-text").value.toLowerCase();
+  if(text.trim().length < 30){ $("r-out").innerHTML = "<p>Paste at least a few lines of your resume to analyze it.</p>"; return; }
+  const need = ROLES[$("r-role").value].skills;
+  const have = need.filter(s => text.includes(s));
+  const miss = need.filter(s => !have.includes(s));
+  const score = Math.round(have.length / need.length * 100);
+  const words = text.split(/\s+/).length;
+  const tips = [];
+  if(!/\d/.test(text)) tips.push("Add numbers to show impact, such as users reached or time saved.");
+  if(!/(built|developed|designed|created|led|analyzed)/.test(text)) tips.push("Start bullet points with action verbs like built, designed or analyzed.");
+  if(words < 120) tips.push("Your resume is short. Add projects or internships with details.");
+  if(words > 700) tips.push("Your resume is long. Aim for one page.");
+  if(!/(github|linkedin|portfolio)/.test(text)) tips.push("Add your GitHub or LinkedIn link.");
+  $("r-out").innerHTML = `
+    <div class="big">${score}% match</div>
+    <div class="meter"><i style="width:${score}%"></i></div>
+    <h3>Skills found</h3><div class="chips">${have.length ? chips(have) : "None yet"}</div>
+    <h3>Skills missing</h3><div class="chips">${miss.length ? chips(miss,"miss") : "None. Nice work."}</div>
+    <h3>Suggestions</h3><ul>${tips.length ? tips.map(t => `<li>${t}</li>`).join("") : "<li>Your resume structure looks solid.</li>"}</ul>`;
+}
+
+/* 2. Career recommender */
+function recommend(){
+  const mine = owned();
+  if(!mine.length){ $("c-out").innerHTML = "<p>Tick at least one skill first.</p>"; return; }
+  const ranked = roleNames.map(r => {
+    const need = ROLES[r].skills, have = need.filter(s => mine.includes(s));
+    return {r, pct: Math.round(have.length / need.length * 100), gap: need.filter(s => !mine.includes(s))};
+  }).sort((a,b) => b.pct - a.pct).slice(0,3);
+  $("c-out").innerHTML = ranked.map(x => `
+    <h3>${x.r} <small>(${x.pct}% ready)</small></h3>
+    <div class="meter"><i style="width:${x.pct}%"></i></div>
+    <div class="chips">${x.gap.length ? "To learn: " + chips(x.gap,"miss") : "You cover every required skill."}</div>`).join("");
+}
+
+/* 3. Learning path */
+function buildPath(){
+  const role = $("l-role").value, weeks = Math.max(1, +$("l-weeks").value || 1);
+  const gap = ROLES[role].skills.filter(s => !owned().includes(s));
+  if(!gap.length){ $("l-out").innerHTML = "<p>You already cover every skill for this role. Try interview practice next.</p>"; return; }
+  const per = Math.ceil(gap.length / Math.min(weeks, gap.length));
+  let html = "", w = 1;
+  for(let i = 0; i < gap.length && w <= weeks; i += per, w++){
+    const group = gap.slice(i, i + per);
+    html += `<div class="week"><b>Week ${w}</b><div>Learn: ${chips(group)}<p class="hint">${LEARN.default} Spend about 8 hours this week.</p></div></div>`;
+  }
+  html += `<div class="week"><b>Final</b><div>Combine what you learned into one portfolio project and add it to your resume.</div></div>`;
+  $("l-out").innerHTML = html;
+}
+
+/* 4. Interview practice */
+let cur = null;
+function newQuestion(next){
+  const list = ROLES[$("i-role").value].qs;
+  let pick = list[Math.floor(Math.random() * list.length)];
+  if(next && list.length > 1) while(pick === cur) pick = list[Math.floor(Math.random() * list.length)];
+  cur = pick; $("i-q").textContent = pick.q; $("i-ans").value = ""; $("i-out").innerHTML = "";
+}
+function checkAnswer(){
+  const a = $("i-ans").value.toLowerCase();
+  if(a.trim().length < 15){ $("i-out").innerHTML = "<p>Write a fuller answer first.</p>"; return; }
+  const hit = cur.k.filter(k => a.includes(k)), miss = cur.k.filter(k => !hit.includes(k));
+  const pct = Math.round(hit.length / cur.k.length * 100);
+  $("i-out").innerHTML = `
+    <div class="big">${pct}%</div><div class="meter"><i style="width:${pct}%"></i></div>
+    <h3>Ideas you covered</h3><div class="chips">${hit.length ? chips(hit) : "None yet"}</div>
+    <h3>Ideas to add</h3><div class="chips">${miss.length ? chips(miss,"miss") : "You covered everything."}</div>`;
+}
+newQuestion();
+</script>
+</body>
+</html>
